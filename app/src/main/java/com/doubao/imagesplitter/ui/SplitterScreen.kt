@@ -1,0 +1,338 @@
+package com.doubao.imagesplitter.ui
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.doubao.imagesplitter.SplitterViewModel
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.basic.MochiTabBar
+import ui.feice.mochi.basic.MochiTabBarDefaults
+import ui.feice.mochi.basic.MochiTabItem
+import ui.feice.mochi.basic.MochiToastHost
+import ui.feice.mochi.basic.rememberMochiToastState
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
+import ui.feice.mochi.effect.glass.mochiBackdropSource
+import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.navigation.MochiLargeTitleScaffold
+import ui.feice.mochi.theme.MochiTheme
+
+private const val TAB_CUT = 0
+private const val TAB_SUPER_RES = 1
+private const val TAB_CUTOUT = 2
+private const val TAB_STITCH = 3
+private const val TAB_INSPECT = 4
+
+private val TAB_HEADLINES = persistentListOf("图片分割", "AI 超分", "AI 抠图", "拼接与格式", "取色与信息")
+private val TAB_SUBTITLES = persistentListOf(
+    "原像素无损切分 · 对半 / 多刀 / 宫格 / 定高",
+    "三个本地 ONNX 模型 · 全程离线",
+    "本地 isnet / u2netp · 导出透明 PNG",
+    "多图拼接 · 网格模板 · 格式转换",
+    "原图取色 · 主色色板 · EXIF 体检",
+)
+
+/**
+ * 底栏比库默认（64dp 高、每格 92dp）收窄，但不再贴满整屏：5 个页签 × 68dp + 库自身的 8dp 内边距
+ * ≈ 348dp，在 400dp+ 的屏上左右各留 ~26dp 屏边距，才能看出是独立胶囊（贴边时玻璃阴影贴着屏幕边缘，最显"不协调"）。
+ * 高度 60dp：图标 22dp + 标签一行，刚好不挤。
+ */
+private val TAB_BAR_BEHAVIOR = MochiTabBarDefaults.behavior(height = 62.dp, itemWidth = 68.dp)
+
+/** 液态玻璃底栏的 5 个页签，图标名都来自 mochi-icons 的 lucide 索引。 */
+private val TAB_ITEMS = persistentListOf(
+    MochiTabItem(
+        label = "切图",
+        icon = { tint ->
+            MochiLucideIcon(name = "scissors", tint = tint, size = 22.dp, contentDescription = null)
+        },
+    ),
+    MochiTabItem(
+        label = "超分",
+        icon = { tint ->
+            MochiLucideIcon(name = "sparkles", tint = tint, size = 22.dp, contentDescription = null)
+        },
+    ),
+    MochiTabItem(
+        label = "抠图",
+        icon = { tint ->
+            MochiLucideIcon(name = "wand-sparkles", tint = tint, size = 22.dp, contentDescription = null)
+        },
+    ),
+    MochiTabItem(
+        label = "拼接",
+        icon = { tint ->
+            MochiLucideIcon(name = "layers", tint = tint, size = 22.dp, contentDescription = null)
+        },
+    ),
+    MochiTabItem(
+        label = "取色",
+        icon = { tint ->
+            MochiLucideIcon(name = "pipette", tint = tint, size = 22.dp, contentDescription = null)
+        },
+    ),
+)
+
+@Composable
+fun SplitterScreen(
+    viewModel: SplitterViewModel,
+    onPickImage: () -> Unit,
+    onPickMultiple: () -> Unit,
+    onPickBatch: () -> Unit = onPickMultiple,
+    themeSettings: AppThemeSettings,
+    onThemeChange: (AppThemeSettings) -> Unit,
+    onResetTheme: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val toastState = rememberMochiToastState()
+
+    var selectedTab by rememberSaveable { mutableIntStateOf(TAB_CUT) }
+    var showThemeSettings by rememberSaveable { mutableStateOf(false) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+
+    val requestedTab by viewModel.requestedTab.collectAsState()
+    LaunchedEffect(requestedTab) {
+        requestedTab?.let { tab ->
+            if (tab in 0..4) selectedTab = tab
+            viewModel.consumeRequestedTab()
+        }
+    }
+
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            toastState.show(it)
+            viewModel.clearMessage()
+        }
+    }
+
+    LaunchedEffect(state.error) {
+        state.error?.let {
+            toastState.show(it)
+            viewModel.clearError()
+        }
+    }
+
+    if (showAbout) {
+        AboutScreen(onBack = { showAbout = false })
+        return
+    }
+
+    if (showThemeSettings) {
+        BackHandler(onBack = { showThemeSettings = false })
+        ThemeSettingsScreen(
+            settings = themeSettings,
+            onSettingsChange = onThemeChange,
+            onReset = onResetTheme,
+            onBack = { showThemeSettings = false },
+        )
+        return
+    }
+
+    // 液态玻璃需要背景来源：页面内容作为底栏的取景源，没有来源时底栏只会画成纯色。
+    val backdrop = rememberMochiBackdrop(MochiTheme.colorScheme.background)
+    val scrollState = remember(selectedTab) { ScrollState(0) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalMochiBackdrop provides backdrop) {
+            MochiLargeTitleScaffold(
+                title = TAB_HEADLINES[selectedTab],
+                subtitle = TAB_SUBTITLES[selectedTab],
+                scrollState = scrollState,
+                actions = {
+                    HeaderActionGroup {
+                        HeaderGroupItem(
+                            onClick = { showThemeSettings = true },
+                            name = "palette",
+                            description = "主题设置",
+                        )
+                        HeaderGroupItem(
+                            onClick = { showAbout = true },
+                            name = "info",
+                            description = "关于",
+                        )
+                    }
+                    HeaderIconButton(
+                        onClick = onPickImage,
+                        name = "image-plus",
+                        description = "选择图片",
+                        primary = true,
+                    )
+                },
+                modifier = Modifier.mochiBackdropSource(backdrop),
+            ) {
+                when (selectedTab) {
+                    TAB_CUT -> CutTab(
+                        state = state,
+                        viewModel = viewModel,
+                        onPickImage = onPickImage,
+                        onPickMultiple = onPickBatch,
+                    )
+                    TAB_SUPER_RES -> SuperResTab(state = state, viewModel = viewModel, onPickImage = onPickImage)
+                    TAB_CUTOUT -> CutoutTab(state = state, viewModel = viewModel, onPickImage = onPickImage)
+                    TAB_STITCH -> StitchFormatTab(
+                        state = state,
+                        viewModel = viewModel,
+                        onPickImage = onPickImage,
+                        onPickMultiple = onPickMultiple,
+                    )
+                    else -> InspectTab(state = state, viewModel = viewModel, onPickImage = onPickImage)
+                }
+
+                // 底栏浮在内容上方，留一段空白让最后一组卡片能滚出玻璃栏外。
+                Spacer(modifier = Modifier.height(TAB_BAR_BEHAVIOR.height + 48.dp))
+            }
+        }
+
+        // 长任务常跑几十秒：切到别的页签时给一条浮标，避免以为卡死了却找不到进度
+        val runningTask: Triple<Int, String, String>? = when {
+            state.saving -> Triple(TAB_CUT, "切图导出中", state.cutProgressText)
+            state.srRunning -> Triple(TAB_SUPER_RES, "超分进行中", state.srProgressText)
+            state.cutoutRunning -> Triple(TAB_CUTOUT, "抠图进行中", state.cutoutProgressText)
+            state.stitchRunning -> Triple(TAB_STITCH, "拼接进行中", state.stitchProgressText)
+            state.convertRunning -> Triple(TAB_STITCH, "转换进行中", state.convertProgressText)
+            else -> null
+        }
+        runningTask?.takeIf { it.first != selectedTab }?.let { (tab, label, text) ->
+            MochiSurface(
+                onClick = { selectedTab = tab },
+                shape = RoundedCornerShape(50),
+                color = MochiTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 20.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MochiProgressRing(
+                        progress = null,
+                        color = MochiTheme.colorScheme.primary,
+                        size = 16.dp,
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        text = "$label · ${text.ifBlank { "处理中" }}",
+                        style = MochiTheme.textStyles.footnote,
+                        color = MochiTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        MochiTabBar(
+            selectedIndex = selectedTab,
+            onSelect = { index -> selectedTab = index },
+            items = TAB_ITEMS,
+            behavior = TAB_BAR_BEHAVIOR,
+            backdrop = backdrop,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        MochiToastHost(state = toastState)
+    }
+}
+
+class ImagePickers(
+    val pickSingle: () -> Unit,
+    val pickMultiple: () -> Unit,
+    /** 多选后进批量队列，而不是拼接列表 */
+    val pickBatch: () -> Unit,
+)
+
+/** 在 MainActivity 里注册两个系统相册选择器，供各页签复用。 */
+@Composable
+fun rememberImagePickers(viewModel: SplitterViewModel): ImagePickers {
+    val context = LocalContext.current
+
+    val singlePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            viewModel.selectImage(uri)
+        }
+    }
+
+    val multiplePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            viewModel.addStitchUris(uris)
+        }
+    }
+
+    val batchPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(30),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            viewModel.addBatchUris(uris)
+        }
+    }
+
+    return remember(singlePicker, multiplePicker, batchPicker) {
+        ImagePickers(
+            pickSingle = {
+                singlePicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+            pickMultiple = {
+                multiplePicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+            pickBatch = {
+                batchPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+        )
+    }
+}

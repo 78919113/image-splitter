@@ -1,0 +1,172 @@
+package com.doubao.imagesplitter.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import ui.feice.mochi.basic.MochiSwitchColors
+import ui.feice.mochi.basic.MochiSwitchDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.theme.MochiTheme
+
+/**
+ * 全局视觉标尺。所有页签只从这里取值，避免每张卡各写一个 12dp / 16dp / 18dp 而看起来「没打磨」。
+ * 节奏：卡片内 18/16，卡片之间交给 MochiLargeTitleScaffold 的 SectionSpacing，行内元素 14，小组件 8。
+ */
+object Ui {
+    val CardPadH = 18.dp
+    val CardPadV = 16.dp
+    val Gap = 14.dp
+    val GapTight = 8.dp
+    val RadiusCard = 20.dp
+    val RadiusBlock = 14.dp
+    val RadiusThumb = 12.dp
+    val Thumb = 54.dp
+    val StageRadius = 16.dp
+    val Hairline = 1.dp
+}
+
+/** 卡片里自定义内容的统一内边距 + 行间距。 */
+fun Modifier.cardContent(): Modifier = this
+    .fillMaxWidth()
+    .padding(horizontal = Ui.CardPadH, vertical = Ui.CardPadV)
+
+/** 参数行：左边标签用正文色，右边数值用次要色等宽数字，中间自动撑开。 */
+@Composable
+fun ParamRow(
+    label: String,
+    value: String? = null,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val colors = MochiTheme.colorScheme
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            style = MochiTheme.textStyles.body,
+            color = colors.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (value != null) ValueText(value)
+        trailing?.invoke()
+    }
+}
+
+/** 参数行里显示数值的小胶囊，等宽数字，长数字不会抖动。 */
+@Composable
+fun ValueText(text: String, modifier: Modifier = Modifier) {
+    val colors = MochiTheme.colorScheme
+    Text(
+        text = text,
+        style = MochiTheme.textStyles.subhead.copy(fontFeatureSettings = "tnum"),
+        color = colors.onSurfaceVariant,
+        maxLines = 1,
+        modifier = modifier,
+    )
+}
+
+/** 强调数值（块数 / 尺寸 / 倍数），比 ValueText 更显眼，只在关键结论上用。 */
+@Composable
+fun AccentValue(text: String, modifier: Modifier = Modifier) {
+    val colors = MochiTheme.colorScheme
+    MochiSurface(shape = RoundedCornerShape(50), color = colors.primaryContainer, modifier = modifier) {
+        Text(
+            text = text,
+            style = MochiTheme.textStyles.footnote.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = colors.onPrimaryContainer,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** 卡片里的小节标签（比正文小半号，次要色，不加粗），用来分组参数。 */
+@Composable
+fun MiniLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MochiTheme.textStyles.footnote,
+        color = MochiTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
+
+/** 说明文字：统一 footnote + 次要色，卡片里最后一行讲原理时用。 */
+@Composable
+fun Hint(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MochiTheme.textStyles.footnote,
+        color = MochiTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** 主操作：整宽、48dp（库默认高度）、带图标，一屏只出现一次。 */
+@Composable
+fun PrimaryCta(
+    text: String,
+    enabled: Boolean = true,
+    icon: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    MochiButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        if (icon != null) {
+            icon()
+            androidx.compose.foundation.layout.Spacer(Modifier.width(Ui.GapTight))
+        }
+        Text(text)
+    }
+}
+
+/** 次操作：并排两个时用，tonal 风格。 */
+@Composable
+fun SecondaryCta(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    MochiButton(
+        onClick = onClick,
+        style = MochiButtonStyle.Tonal,
+        enabled = enabled,
+        modifier = modifier,
+    ) {
+        Text(text)
+    }
+}
+
+/** 参数卡的标准容器：卡片 + 统一内边距 + 统一行间距。 */
+@Composable
+fun ParamColumn(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.cardContent(),
+        verticalArrangement = Arrangement.spacedBy(Ui.Gap),
+        content = content,
+    )
+}
+
+/** 百分比显示，统一取整，避免 0.7599999 这种。 */
+fun percent(value: Float): String = "${(value * 100).roundToInt()}%"
+
+/** 开关统一用主题主色，不用 Mochi 默认的 iOS 绿，和整套蓝色强调保持一致。 */
+@Composable
+fun primarySwitchColors(): MochiSwitchColors = MochiSwitchDefaults.colors(
+    checkedTrack = MochiTheme.colorScheme.primary,
+)

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 只放打包导出用的 zip，别的目录一概不给外部读 -->
+    <cache-path name="exports" path="exports/" />
+</paths>

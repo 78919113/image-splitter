@@ -1,0 +1,27 @@
+# Mochi Compose 0.7.0 / Mochi iOS 0.7.0 已核实 API（均从官方 Maven Central `-sources.jar` 源码核对）
+
+- Maven 正式 release 为 `0.7.0`（README main 写的 0.7.1 在 Maven 元数据不存在）。
+- 依赖：
+  - `implementation("io.github.feice11:mochi-compose:0.7.0")`
+  - `implementation("io.github.feice11:mochi-ios:0.7.0")`（iOS 风格独立模块）
+  - `implementation("io.github.feice11:mochi-icons:0.7.0")`
+- 根部 iOS 主题：`ui.feice.mochi.ios.MochiIosTheme` 替换原来的 `ui.feice.mochi.theme.MochiTheme(controller=...)`。
+  - 签名：`MochiIosTheme(isDark: Boolean = isSystemInDarkTheme(), highContrast: Boolean = false, pureBlackDark: Boolean = true, ..., glass: Boolean = true, blur: Boolean = true, ..., content: @Composable () -> Unit)`
+  - `pureBlackDark=false` 时分层冷灰深色表面、卡片层级更明显；内部仍会提供 `MochiTheme.colorScheme / textStyles / materials`，因此页面内读色照常可用。
+- 强度条（用户明确要求替换所有可拖动滑块）：`ui.feice.mochi.basic.MochiIntensitySlider`
+  - `MochiIntensitySlider(value: Float /*0f..1f*/, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, stops: Int = 0, detent: Float? = 0.5f, ...)`
+  - `value` 固定 0..1；需要 2×/4× 等离散档位传 `stops = 2`（落在 0 和 1）；非中点吸附传 `detent = null`；例如质量 10..100 映射 `value = (q-10)/90f`，读取 `10 + value*90`。
+- 其它已编译验证可用的 Mochi 组件：
+  - `MochiTabRow(tabs: ImmutableList<String>, selectedIndex: Int, onSelect: (Int) -> Unit, ...)`（tab 多可加 `scrollable = true`）
+  - `MochiSegmentedControl(selectedIndex: Int, onSelect: (Int) -> Unit, items: ImmutableList<String>, modifier: Modifier = Modifier)`（endIndex 前只有这几个参数）
+  - `MochiStepper(value: Int, onValueChange: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, range: IntRange, step: Int = 1, showValue: Boolean = true, format: (Long) -> String = ...)`（注意它不是拖动控件）
+  - `MochiSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?)`
+  - `MochiButton(onClick, modifier..., enabled..., style: MochiButtonStyle = Filled, ...) { ... }`
+  - `MochiSurface(..., onClick: (() -> Unit)? = null) { ... }` — content 是 `BoxScope`，多行内容自己包 `Column`。
+  - `MochiListSection(header, footer) {}`、`MochiListCard {}`、`MochiListRow(title, subtitle, leading, trailing)`、`MochiProgressRing(progress: Float? /*null 无限转圈*/, ...)`
+  - `MochiToastHost(state = toastState)` + `val toastState = rememberMochiToastState()` + `toastState.show(msg)`
+  - `MochiLargeTitleScaffold(title: String, ..., subtitle: String? = null, ..., actions: (@Composable RowScope.() -> Unit)? = null, ...) { ... }`（`ui.feice.mochi.navigation`）
+  - 图标：`ui.feice.mochi.icons.MochiLucideIcon(name = "image", size = ..., contentDescription = null)`
+- 注意：
+  - Compose `foundation` 的 `Image` composable **没有 `filterQuality` 参数**；要做像素级无插值放大查看细节，用 `androidx.compose.foundation.Canvas` + `DrawScope.drawImage(image = bmp.asImageBitmap(), srcOffset = ..., srcSize = ..., dstOffset = ..., dstSize = ..., filterQuality = FilterQuality.None)`（`FilterQuality.None` 在 `androidx.compose.ui.graphics`）。
+  - 多选图片：`ActivityResultContracts.PickMultipleVisualMedia()`（类在 `androidx.activity:activity` jar）配合 `PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)`；若遇类解析问题可直接用稳妥的 `ActivityResultContracts.GetMultipleContents()` + `launch("image/*")`。

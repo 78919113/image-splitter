@@ -1,0 +1,13 @@
+# 构建产物
+build/
+.gradle/
+.kotlin/
+local.properties
+
+# 打包外发物
+*.apk
+*.zip
+*.log
+
+# ONNX 模型：单个文件远超 GitHub 100MB 上限，靠本地 assets 拷进去，不进仓库
+app/src/main/assets/models/
