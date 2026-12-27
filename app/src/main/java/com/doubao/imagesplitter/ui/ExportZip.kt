@@ -16,8 +16,17 @@ import kotlinx.coroutines.withContext
  * 顺序命名：`前缀_01.png`、`前缀_02.png`…
  * 相册保存和打包 ZIP 共用这一套规则，界面上预览的就是最终落盘的名字。
  */
-fun partFileName(base: String, index: Int, start: Int, digits: Int): String {
-    val number = (start + index).toString().padStart(digits.coerceIn(1, 4), '0')
+fun partFileName(
+    base: String,
+    index: Int,
+    start: Int,
+    digits: Int,
+    total: Int = 0,
+    reverse: Boolean = false,
+): String {
+    // 倒序编号：最后一块拿启始号，第一块拿最大号（有些发布流程必须倒着发）
+    val slot = if (reverse && total > 0) total - 1 - index else index
+    val number = (start + slot).toString().padStart(digits.coerceIn(1, 4), '0')
     val cleanBase = sanitizeBase(base)
     return cleanBase + "_" + number + ".png"
 }
@@ -46,6 +55,7 @@ suspend fun buildPartsZip(
     base: String,
     start: Int,
     digits: Int,
+    reverse: Boolean = false,
 ): File = withContext(Dispatchers.IO) {
     val dir = File(context.cacheDir, "exports").apply { mkdirs() }
     val count = parts.size
@@ -54,7 +64,7 @@ suspend fun buildPartsZip(
     if (target.exists()) target.delete()
     ZipOutputStream(target.outputStream().buffered()).use { zip ->
         parts.forEachIndexed { index, part ->
-            val entryName = partFileName(base, index, start, digits)
+            val entryName = partFileName(base, index, start, digits, count, reverse)
             zip.putNextEntry(ZipEntry(entryName))
             readPartBytes(context, part)?.let { bytes -> zip.write(bytes) }
             zip.closeEntry()

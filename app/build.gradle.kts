@@ -12,8 +12,8 @@ android {
         applicationId = "com.doubao.imagesplitter"
         minSdk = 29
         targetSdk = 36
-        versionCode = 34
-        versionName = "1.9.8"
+        versionCode = 35
+        versionName = "1.9.9"
         vectorDrawables {
             useSupportLibrary = true
         }

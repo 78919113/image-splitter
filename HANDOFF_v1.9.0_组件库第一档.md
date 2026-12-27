@@ -147,3 +147,33 @@ versionCode 26 / versionName 1.9.0。`./gradlew testDebugUnitTest assembleDebug`
   默认 origin 取最近一次按下点，所以圆从点击的控件位置散开；库内部有 `supportsShaders` 兜底（`FallbackRevealPainter`），
   无 shader 设备或 reduce-motion 时直接改主题、不卡。离屏渲染仍用 `AppTheme` 直开，不进 host，避免 Robolectric 无 shader 干扰。
 - 渲染用例新增 `about_try_section` / `about_try_section_dark`（scroll 940），产出 `S9e_about_try.png`、`S9f_about_try_dark.png`。
+
+## 十一、v1.9.9 裁纯色边 + 倒序编号 + 重叠高度（versionCode 35）
+
+用户先前的「1/2/3 都做」对应三件事，本轮落地其中两件半，第三件（重叠）其实早就埋在引擎里，只是这一版把它作为"正式可用功能"重新确认：
+
+### 1. 每块自动裁掉纯色边（新增 `EdgeTrim.kt`）
+- 分镜稿 / 条漫 / 扫描件四周自带黑边白边，切完每块都带一圈，拼回去或发社媒就是一条条脏边。
+- 做法：取四角平均色当底色（四角色差 > 120 视为没有统一底色，直接不裁），从四条边往里扫"整行 / 整列是否都在 `TOLERANCE=26` 内"，扫到不是底色就停；`Bitmap.createBitmap` 裁掉，不重采样，剩下仍是原像素。
+- 两道安全阀：① 每边至少留 `MIN_KEEP=16px`；② 裁完剩余面积不到原块 25% 就整块放行（整块本来就是纯色的空白末块不能被裁成一个小角）。
+- 接在 `MultiSplitEngine.saveOne` 最前面，裁过的那块尺寸本来就变小，所以"像素尺寸异常"校验只在未裁时生效。
+- 开关 `SplitterUiState.specTrimEdges` 放在「输出规格」卡最后一行（`setSpecTrimEdges` 会 `invalidateCutResult`，改了要重切才生效）。
+
+### 2. 结果倒序编号
+- `partFileName(base, index, start, digits, total, reverse)`：`reverse=true` 时 `slot = total - 1 - index`，最后一块拿起始号、第一块拿最大号；相册保存与 ZIP 打包共用同一套（`saveCutResults(..., reverse)`、`buildPartsZip(..., reverse)`）。
+- 界面在结果命名卡里加了一行「倒序编号」开关 + 实时"预览："，跟起始序号/位数同一段排版（不用 `MochiListRow`，否则在 `cardContent()` 里会双份内边距、开关贴到卡片边缘）。
+
+### 3. 长图定高切的重叠高度
+- `CutSpec.overlap` 与 `MultiSplitEngine` 的 `ov = spec.overlap.coerceIn(0, size - 16)` 早已生效，`FixedSettings` 里的「重叠高度」滑杆也早就在（上限 `sliceSize / 2`）。
+- 这一版不改逻辑，只确认口径：重叠只在「定高切」出现，对半/多刀/宫格仍是"不重叠、不丢边"；重叠让相邻两张保留公共画面，适合长图连读。
+
+### 顺带修掉的排版 bug（`ParamRow`）
+- 原先 `ParamRow` 把 `weight(1f)` 给了标签、数值跟随：数值一长（如 "3 块（3 列 × 1 行），列宽 400 px，行高 1600 px"）标签就被挤成一字一行竖排。
+- 现在标签 `maxLines=1 / softWrap=false` 只占自己宽度，数值 `weight(1f)` 吃剩余宽度、`textAlign=End` 右对齐、最多两行。
+- 注意库里的 `ui.feice.mochi.basic.Text` 不收 `textAlign` 参数，只能塞进 `style.copy(textAlign = ...)`。
+
+### 测试与截图
+- `EdgeTrimTest`（`@RunWith(RobolectricTestRunner)` + `@Config(sdk=[34])` + `@GraphicsMode(NATIVE)`，否则 `Bitmap.createBitmap` 未 mock / 去下载 Android 16 的 android-all）：白边、黑边、满出血不裁、整块纯色不裁、宽边仍裁。
+- `ExportNamingTest`：正序 / 倒序 / 自定义起始号 / 去扩展名。
+- 渲染用例新增 `cut_spec_trim_switch`（S1d，scroll 1750）与 `cut_result_reverse_numbering`（S1e，scroll 2600）。
+- 全量 `./gradlew --no-daemon testDebugUnitTest assembleDebug` 96 个测试全绿，APK 306MB。

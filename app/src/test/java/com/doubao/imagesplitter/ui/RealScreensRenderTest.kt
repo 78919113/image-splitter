@@ -242,6 +242,39 @@ class RealScreensRenderTest {
     }
 
     @Test
+    fun cut_spec_trim_switch() {
+        val vm = SplitterViewModel(app)
+        val state = SplitterUiState(
+            image = fakeImage(),
+            cutMode = CutMode.FIXED,
+            savedParts = parts(3),
+            specTrimEdges = true,
+            specMaxEdgeEnabled = true,
+            specFormat = ExportFormat.PNG,
+        )
+        shoot("S1d_cut_trim", "图片分割", "原像素无损切分 · 对半 / 多刀 / 宫格 / 定高", tab = 0, scroll = 1750) {
+            CutTab(state = state, viewModel = vm, onPickImage = {}, onPickMultiple = {})
+        }
+    }
+
+    @Test
+    fun cut_result_reverse_numbering() {
+        val vm = SplitterViewModel(app)
+        val state = SplitterUiState(
+            image = fakeImage(),
+            cutMode = CutMode.GRID,
+            gridRows = 1,
+            gridCols = 3,
+            savedParts = parts(3),
+            cutSaved = false,
+            specTrimEdges = true,
+        )
+        shoot("S1e_cut_reverse", "图片分割", "原像素无损切分 · 对半 / 多刀 / 宫格 / 定高", tab = 0, scroll = 2600) {
+            CutTab(state = state, viewModel = vm, onPickImage = {}, onPickMultiple = {})
+        }
+    }
+
+    @Test
     fun superres_screen() {
         val vm = SplitterViewModel(app)
         val state = SplitterUiState(image = fakeImage())

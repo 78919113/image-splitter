@@ -27,4 +27,5 @@
 
 ## 版本
 
+- versionName 1.9.9 / versionCode 35 —— 每块自动裁掉纯色黑/白边、结果倒序编号、长图定高切重叠高度
 - versionName 1.9.8 / versionCode 34 —— 超分取样框可拖动、切图结果按顺序命名 + ZIP 批量导出、关于页真机截图墙

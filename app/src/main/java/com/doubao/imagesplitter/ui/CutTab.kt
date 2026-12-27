@@ -247,7 +247,7 @@ fun CutTab(
             cutSaved = state.cutSaved,
             saving = state.saving,
             sourceName = state.image?.fileName.orEmpty(),
-            onSaveAll = { prefix, start, digits -> viewModel.saveCutResults(prefix, start, digits) },
+            onSaveAll = { prefix, start, digits, reverse -> viewModel.saveCutResults(prefix, start, digits, reverse) },
             onSavePart = viewModel::saveCutPart,
         )
 
@@ -1338,6 +1338,23 @@ private fun OutputSpecSection(state: SplitterUiState, viewModel: SplitterViewMod
                 )
             }
         }
+
+        // 分镜稿 / 条漫 / 扫描件自带的黑边白边，切完按块各自裁掉，不发脏边出去
+        MochiListRow(
+            title = "自动裁掉纯色边",
+            subtitle = if (state.specTrimEdges) {
+                "每块从四边往里扫，整行整列都是同一种底色就裁掉；只裁像素，不重采样"
+            } else {
+                "关闭时原样保留切出来的每一块"
+            },
+            trailing = {
+                MochiSwitch(
+                    colors = primarySwitchColors(),
+                    checked = state.specTrimEdges,
+                    onCheckedChange = viewModel::setSpecTrimEdges,
+                )
+            },
+        )
     }
 }
 
@@ -1608,7 +1625,7 @@ private fun ResultSection(
     cutSaved: Boolean,
     saving: Boolean,
     sourceName: String,
-    onSaveAll: (prefix: String?, start: Int, digits: Int) -> Unit,
+    onSaveAll: (prefix: String?, start: Int, digits: Int, reverse: Boolean) -> Unit,
     onSavePart: (SavedImagePart) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1619,6 +1636,7 @@ private fun ResultSection(
     var prefix by rememberSaveable(sourceName) { mutableStateOf(fallbackBase) }
     var startNo by rememberSaveable { mutableIntStateOf(1) }
     var digits by rememberSaveable { mutableIntStateOf(2) }
+    var reverseNo by rememberSaveable { mutableStateOf(false) }
     var zipping by remember { mutableStateOf(false) }
     val shownBase = prefix.ifBlank { fallbackBase }
 
@@ -1675,9 +1693,32 @@ private fun ResultSection(
                             range = 1..4,
                         )
                     }
+                    // 倒序编号：跟上面的序号同一排风格，不另起一张列表卡
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "倒序编号",
+                                style = MochiTheme.textStyles.body,
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                text = if (reverseNo) "最后一块拿 $startNo 号，第一块拿最大号" else "按切块顺序从 $startNo 号往上排",
+                                style = MochiTheme.textStyles.footnote,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                        MochiSwitch(
+                            colors = primarySwitchColors(),
+                            checked = reverseNo,
+                            onCheckedChange = { reverseNo = it },
+                        )
+                    }
                     Text(
-                        text = "${partFileName(shownBase, 0, startNo, digits)} … " +
-                            partFileName(shownBase, parts.size - 1, startNo, digits),
+                        text = "预览：" + partFileName(shownBase, 0, startNo, digits, parts.size, reverseNo) +
+                            " … " + partFileName(shownBase, parts.size - 1, startNo, digits, parts.size, reverseNo),
                         style = MochiTheme.textStyles.footnote,
                         color = colors.onSurfaceVariant,
                     )
@@ -1686,7 +1727,7 @@ private fun ResultSection(
                 PrimaryCta(
                     text = if (saving) "正在保存…" else "保存全部 ${parts.size} 张（按上面的命名）",
                     enabled = !saving && !zipping,
-                    onClick = { onSaveAll(prefix.ifBlank { fallbackBase }, startNo, digits) },
+                    onClick = { onSaveAll(prefix.ifBlank { fallbackBase }, startNo, digits, reverseNo) },
                 )
                 if (parts.size > 1) {
                     SecondaryCta(
@@ -1696,7 +1737,7 @@ private fun ResultSection(
                             zipping = true
                             scope.launch {
                                 val file = runCatching {
-                                    buildPartsZip(context, parts, shownBase, startNo, digits)
+                                    buildPartsZip(context, parts, shownBase, startNo, digits, reverseNo)
                                 }.getOrNull()
                                 zipping = false
                                 if (file == null) {

@@ -66,6 +66,8 @@ data class SplitterUiState(
     val specFormat: ExportFormat = ExportFormat.PNG,
     val specPadEnabled: Boolean = false,
     val specPadPercent: Int = 4,
+    /** 每块切完自动裁掉四周纯色边（黑边/白边） */
+    val specTrimEdges: Boolean = false,
 
     // 批量队列
     val batchItems: List<BatchItem> = emptyList(),
@@ -651,6 +653,11 @@ class SplitterViewModel(application: Application) : AndroidViewModel(application
         invalidateCutResult()
     }
 
+    fun setSpecTrimEdges(enabled: Boolean) {
+        _uiState.update { it.copy(specTrimEdges = enabled) }
+        invalidateCutResult()
+    }
+
     fun setSpecPadPercent(percent: Int) {
         beginCutGesture("specPad")
         _uiState.update { it.copy(specPadPercent = percent.coerceIn(0, 12)) }
@@ -760,6 +767,7 @@ class SplitterViewModel(application: Application) : AndroidViewModel(application
                             baseFileName = item.fileName,
                             publish = false,
                             spec = spec,
+                            trimEdges = state.specTrimEdges,
                         ) { partDone, total ->
                             _uiState.update { st ->
                                 st.copy(batchProgressText = "${index + 1}/${state.batchItems.size} 张 · 第 $partDone/$total 块")
@@ -897,6 +905,7 @@ class SplitterViewModel(application: Application) : AndroidViewModel(application
                         baseFileName = image.fileName,
                         publish = false,
                         spec = outputSpec(),
+                        trimEdges = state.specTrimEdges,
                     ) { done, total ->
                         _uiState.update {
                             it.copy(cutProgressText = "正在导出第 $done / $total 块（原像素无损 PNG）")
@@ -954,7 +963,7 @@ class SplitterViewModel(application: Application) : AndroidViewModel(application
      * 把这一批切图复制进相册。
      * 传了 [prefix] 就按「前缀_01、前缀_02…」顺序命名，不传沿用切分时自动起的名字。
      */
-    fun saveCutResults(prefix: String? = null, start: Int = 1, digits: Int = 2) {
+    fun saveCutResults(prefix: String? = null, start: Int = 1, digits: Int = 2, reverse: Boolean = false) {
         val state = _uiState.value
         if (state.cutSaved || state.savedParts.isEmpty() || state.saving) return
         viewModelScope.launch {
@@ -967,8 +976,8 @@ class SplitterViewModel(application: Application) : AndroidViewModel(application
                         part
                     } else {
                         part.copy(
-                            fileName = partFileName(prefix, index, start, digits),
-                            label = partFileName(prefix, index, start, digits).removeSuffix(".png"),
+                            fileName = partFileName(prefix, index, start, digits, state.savedParts.size, reverse),
+                            label = partFileName(prefix, index, start, digits, state.savedParts.size, reverse).removeSuffix(".png"),
                         )
                     }
                     val published = runCatching {

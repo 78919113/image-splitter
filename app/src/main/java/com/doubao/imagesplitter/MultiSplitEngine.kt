@@ -137,6 +137,8 @@ object MultiSplitEngine {
         publish: Boolean = true,
         /** null = 保持原像素无损 PNG；非 null = 按输出规格（长边 / 体积 / 格式 / 留白）落地 */
         spec: OutputSpec? = null,
+        /** 每块切完自动裁掉四周纯色边（黑边 / 白边），只裁像素不重采样 */
+        trimEdges: Boolean = false,
         onProgress: (done: Int, total: Int) -> Unit,
     ): List<SavedImagePart> = withContext(Dispatchers.IO) {
         require(rects.isNotEmpty()) { "没有可切分的区域" }
@@ -152,9 +154,20 @@ object MultiSplitEngine {
         val saved = mutableListOf<SavedImagePart>()
         var completedIndex = 0
 
-        fun saveOne(bitmap: Bitmap, index: Int): SavedImagePart {
+        fun saveOne(src: Bitmap, index: Int): SavedImagePart {
             val expected = rects[index]
-            if (bitmap.width != expected.width() || bitmap.height != expected.height()) {
+            // 先按块裁掉纯色边，再核对尺寸：裁过的那块尺寸本来就会变小，不再强校验
+            var bitmap = src
+            var trimmed = false
+            if (trimEdges) {
+                val result = runCatching { EdgeTrim.trim(src) }.getOrNull()
+                if (result != null && result.trimmed) {
+                    bitmap = result.bitmap
+                    trimmed = true
+                    if (bitmap !== src) src.recycle()
+                }
+            }
+            if (!trimmed && (bitmap.width != expected.width() || bitmap.height != expected.height())) {
                 val bw = bitmap.width
                 val bh = bitmap.height
                 bitmap.recycle()

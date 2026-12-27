@@ -13,6 +13,7 @@ import ui.feice.mochi.basic.MochiSwitchDefaults
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import ui.feice.mochi.basic.MochiButton
@@ -52,14 +53,31 @@ fun ParamRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MochiTheme.colorScheme
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // 标签只占自己的一行、绝不换行；数值吃掉剩余宽度，太长就在右侧折行，不会把标签挤成竖排
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Ui.GapTight),
+    ) {
         Text(
             text = label,
             style = MochiTheme.textStyles.body,
             color = colors.onSurface,
-            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            softWrap = false,
         )
-        if (value != null) ValueText(value)
+        if (value != null) {
+            Text(
+                text = value,
+                style = MochiTheme.textStyles.subhead.copy(
+                    fontFeatureSettings = "tnum",
+                    textAlign = TextAlign.End,
+                ),
+                color = colors.onSurfaceVariant,
+                maxLines = 2,
+                modifier = Modifier.weight(1f),
+            )
+        }
         trailing?.invoke()
     }
 }
