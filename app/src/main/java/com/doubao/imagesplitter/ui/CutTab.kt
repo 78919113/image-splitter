@@ -43,6 +43,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import android.graphics.RectF
+import com.doubao.imagesplitter.DouyinSeamless
+import com.doubao.imagesplitter.DouyinTarget
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -191,10 +195,12 @@ fun CutTab(
 
     val direction = state.cutDirection
     val total = if (direction == SplitDirection.VERTICAL) image.width else image.height
+    val seamlessActive = state.douyinSeamless && state.cutMode == CutMode.HALF && direction == SplitDirection.VERTICAL
     val spec = CutSpec(
         mode = state.cutMode,
         direction = direction,
-        halfPosition = state.halfPosition,
+        // 无缝模式按画布正中一切两半，切线跟着显示在正中，避免"滑块在 600、实际在中心"的错觉
+        halfPosition = if (seamlessActive) (image.width / 2) else state.halfPosition,
         cutLines = state.cutLines,
         gridRows = state.gridRows,
         gridCols = state.gridCols,
@@ -214,6 +220,19 @@ fun CutTab(
         },
         onDragCut = { index, fraction ->
             viewModel.moveCutLine(index, (fraction * total).roundToInt())
+        },
+        keepFraction = if (state.douyinSeamless && state.cutMode == CutMode.HALF && direction == SplitDirection.VERTICAL) {
+            remember(image.width, image.height, state.douyinTarget) {
+                val rect = DouyinSeamless.cropRect(image.width, image.height, state.douyinTarget)
+                RectF(
+                    rect.left.toFloat() / image.width,
+                    rect.top.toFloat() / image.height,
+                    rect.right.toFloat() / image.width,
+                    rect.bottom.toFloat() / image.height,
+                )
+            }
+        } else {
+            null
         },
         onTapCut = viewModel::selectCutLine,
         onAddCut = { fraction ->
@@ -237,7 +256,16 @@ fun CutTab(
         direction = direction,
         saving = state.saving,
         progressText = state.cutProgressText,
-        specText = viewModel.outputSpec().summary,
+        specText = if (state.douyinSeamless && state.cutMode == CutMode.HALF && direction == SplitDirection.VERTICAL) {
+            state.douyinTarget.summary
+        } else {
+            viewModel.outputSpec().summary
+        },
+        seamlessText = if (state.douyinSeamless && state.cutMode == CutMode.HALF && direction == SplitDirection.VERTICAL) {
+            "两半各自等于平台展示框（${state.douyinTarget.label}），平台不再补黑底"
+        } else {
+            null
+        },
         onGenerate = viewModel::saveCutResult,
     )
 
@@ -392,6 +420,13 @@ private fun CutModeSection(
                     onChange = viewModel::setHalfPosition,
                     onReset = viewModel::resetHalfToCenter,
                     onGestureEnd = viewModel::endCutGesture,
+                    seamless = state.douyinSeamless,
+                    seamTarget = state.douyinTarget,
+                    seamCropText = remember(image.width, image.height, state.douyinTarget) {
+                        DouyinSeamless.cropSummary(image.width, image.height, state.douyinTarget)
+                    },
+                    onSeamless = viewModel::setDouyinSeamless,
+                    onSeamTarget = viewModel::setDouyinTarget,
                 )
 
                 CutMode.MULTI -> MultiSettings(
@@ -528,47 +563,102 @@ private fun HalfSettings(
     onChange: (Int) -> Unit,
     onReset: () -> Unit,
     onGestureEnd: () -> Unit,
+    seamless: Boolean,
+    seamTarget: DouyinTarget,
+    seamCropText: String,
+    onSeamless: (Boolean) -> Unit,
+    onSeamTarget: (DouyinTarget) -> Unit,
 ) {
     val colors = MochiTheme.colorScheme
 
     Column(verticalArrangement = Arrangement.spacedBy(Ui.Gap)) {
         DirectionControl(direction = direction, onChange = onChangeDirection)
-        CutPositionSlider(
-            position = position,
-            total = total,
-            onPositionChange = onChange,
-            onPositionChangeFinished = onGestureEnd,
-        )
+        if (!seamless) {
+            CutPositionSlider(
+                position = position,
+                total = total,
+                onPositionChange = onChange,
+                onPositionChangeFinished = onGestureEnd,
+            )
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "精确到像素",
-                style = MochiTheme.textStyles.footnote,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            PixelPositionField(position = position, total = total, onPositionChange = onChange)
-            Text(
-                text = "/ $total",
-                style = MochiTheme.textStyles.footnote,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "精确到像素",
+                    style = MochiTheme.textStyles.footnote,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                PixelPositionField(position = position, total = total, onPositionChange = onChange)
+                Text(
+                    text = "/ $total",
+                    style = MochiTheme.textStyles.footnote,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(modifier = Modifier.weight(1f))
+                MochiChip(label = "回到正中间", selected = false, onClick = onReset)
+            }
         }
 
+        Text(
+            text = if (seamless) {
+                "无缝模式固定按画布正中一切两半（切线位置不参与）；两半尺寸严格一致，平台不再补黑底。"
+            } else {
+                "切线两侧不重叠、不丢边；总长 $total px，奇数尺寸时其中一块会多 1 像素。"
+            },
+            style = MochiTheme.textStyles.footnote,
+            color = colors.onSurfaceVariant,
+        )
+
+        // 抖音图文拼图：平台按固定展示框等比缩小 + 补黑底，两张半图比例不一致时接缝就会露黑带。
+        // 这里直接把整图先裁成"两倍目标比例"，一切两半后每半正好等于展示框，平台无处补黑。
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(modifier = Modifier.weight(1f))
-            MochiChip(label = "回到正中间", selected = false, onClick = onReset)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "抖音图文无缝",
+                    style = MochiTheme.textStyles.body,
+                    color = colors.onSurface,
+                )
+                Text(
+                    text = if (seamless) {
+                        "整图先居中裁成两倍目标比例，两半尺寸严格一致，滑到接缝不露黑边"
+                    } else {
+                        "只在左右对半切时可用；打开后会按平台展示框重排各半比例"
+                    },
+                    style = MochiTheme.textStyles.footnote,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            MochiSwitch(
+                colors = primarySwitchColors(),
+                checked = seamless,
+                onCheckedChange = onSeamless,
+                enabled = direction == SplitDirection.VERTICAL,
+            )
         }
 
-        Text(
-            text = "切线两侧不重叠、不丢边；总长 $total px，奇数尺寸时其中一块会多 1 像素。",
-            style = MochiTheme.textStyles.footnote,
-            color = colors.onSurfaceVariant,
-        )
+        if (seamless && direction == SplitDirection.VERTICAL) {
+            MochiSegmentedControl(
+                selectedIndex = seamTarget.ordinal,
+                onSelect = { index -> onSeamTarget(DouyinTarget.entries[index]) },
+                items = persistentListOf("每半 3:4 · 1080×1440", "每半 9:16 · 1080×1920"),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = seamCropText,
+                style = MochiTheme.textStyles.footnote,
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -796,6 +886,7 @@ private fun CutPreviewSection(
     image: LoadedImage,
     spec: CutSpec,
     activeCut: Int,
+    keepFraction: RectF? = null,
     onDragHalf: (Float) -> Unit,
     onDragCut: (Int, Float) -> Unit,
     onTapCut: (Int) -> Unit,
@@ -868,6 +959,25 @@ private fun CutPreviewSection(
                                 dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
                                 filterQuality = FilterQuality.Low,
                             )
+
+                            // 抖音无缝：把要裁掉的边压暗，一眼看清会切掉哪里
+                            if (keepFraction != null) {
+                                val keepLeft = keepFraction.left * size.width
+                                val keepTop = keepFraction.top * size.height
+                                val keepRight = keepFraction.right * size.width
+                                val keepBottom = keepFraction.bottom * size.height
+                                val shade = Color.Black.copy(alpha = 0.45f)
+                                drawRect(shade, Offset(0f, 0f), Size(size.width, keepTop))
+                                drawRect(shade, Offset(0f, keepBottom), Size(size.width, size.height - keepBottom))
+                                drawRect(shade, Offset(0f, keepTop), Size(keepLeft, keepBottom - keepTop))
+                                drawRect(shade, Offset(keepRight, keepTop), Size(size.width - keepRight, keepBottom - keepTop))
+                                drawRect(
+                                    color = colors.primary.copy(alpha = 0.9f),
+                                    topLeft = Offset(keepLeft, keepTop),
+                                    size = Size(keepRight - keepLeft, keepBottom - keepTop),
+                                    style = Stroke(width = 1.6.dp.toPx()),
+                                )
+                            }
 
                             val liveFraction = dragFraction.floatValue
                             val liveCut = dragCut.intValue
@@ -1137,11 +1247,12 @@ private fun CutActionSection(
     saving: Boolean,
     progressText: String,
     specText: String,
+    seamlessText: String? = null,
     onGenerate: () -> Unit,
 ) {
     val colors = MochiTheme.colorScheme
-    val planCount = plan.size
-    val summary = planSummary(plan, mode, rows, cols, direction)
+    val planCount = if (seamlessText != null) 2 else plan.size
+    val summary = seamlessText ?: planSummary(plan, mode, rows, cols, direction)
 
     MochiListCard {
         Column(

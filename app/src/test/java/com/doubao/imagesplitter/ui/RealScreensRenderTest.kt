@@ -32,6 +32,7 @@ import com.doubao.imagesplitter.ExportFormat
 import com.doubao.imagesplitter.LoadedImage
 import com.doubao.imagesplitter.SavedImagePart
 import com.doubao.imagesplitter.SplitDirection
+import com.doubao.imagesplitter.DouyinTarget
 import com.doubao.imagesplitter.SplitterUiState
 import com.doubao.imagesplitter.SplitterViewModel
 import java.io.File
@@ -237,6 +238,23 @@ class RealScreensRenderTest {
             specFormat = ExportFormat.PNG,
         )
         shoot("S1c_cut_bottom", "图片分割", "原像素无损切分 · 对半 / 多刀 / 宫格 / 定高", tab = 0, scroll = 2500) {
+            CutTab(state = state, viewModel = vm, onPickImage = {}, onPickMultiple = {})
+        }
+    }
+
+    @Test
+    fun cut_douyin_seamless() {
+        val vm = SplitterViewModel(app)
+        val state = SplitterUiState(
+            image = fakeImage(),
+            cutMode = CutMode.HALF,
+            cutDirection = SplitDirection.VERTICAL,
+            halfPosition = 600,
+            douyinSeamless = true,
+            douyinTarget = DouyinTarget.RATIO_3_4,
+            savedParts = emptyList(),
+        )
+        shoot("S1f_cut_douyin", "图片分割", "原像素无损切分 · 对半 / 多刀 / 宫格 / 定高", tab = 0, scroll = 520) {
             CutTab(state = state, viewModel = vm, onPickImage = {}, onPickMultiple = {})
         }
     }

@@ -47,6 +47,9 @@ data class SplitterUiState(
     val gridCols: Int = 3,
     val sliceSize: Int = 1000,
     val overlap: Int = 0,
+    /** 抖音图文无缝：整图先按两倍目标比例居中裁好，再一切两半，平台不会补黑边 */
+    val douyinSeamless: Boolean = false,
+    val douyinTarget: DouyinTarget = DouyinTarget.RATIO_3_4,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val presets: List<CutPreset> = emptyList(),
@@ -597,6 +600,16 @@ class SplitterViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setDouyinSeamless(enabled: Boolean) {
+        _uiState.update { it.copy(douyinSeamless = enabled) }
+        invalidateCutResult()
+    }
+
+    fun setDouyinTarget(target: DouyinTarget) {
+        _uiState.update { it.copy(douyinTarget = target) }
+        invalidateCutResult()
+    }
+
     fun setOverlap(overlap: Int) {
         beginCutGesture("overlap")
         _uiState.update {
@@ -878,6 +891,45 @@ class SplitterViewModel(application: Application) : AndroidViewModel(application
         if (state.saving) return
         discardUnsavedResults()
         _uiState.update { it.copy(cutSaved = false) }
+
+        if (state.douyinSeamless && state.cutMode == CutMode.HALF && state.cutDirection == SplitDirection.VERTICAL) {
+            viewModelScope.launch {
+                _uiState.update {
+                    it.copy(saving = true, error = null, message = null, cutProgressText = "正在按抖音图文比例裁整图…")
+                }
+                try {
+                    val parts = withContext(Dispatchers.IO) {
+                        DouyinSeamless.build(
+                            context = getApplication(),
+                            image = image,
+                            target = state.douyinTarget,
+                            baseFileName = image.fileName,
+                        ) { done, total ->
+                            _uiState.update { it.copy(cutProgressText = "正在导出第 $done / $total 张") }
+                        }
+                    }
+                    _uiState.update {
+                        it.copy(
+                            saving = false,
+                            savedParts = parts,
+                            cutSaved = false,
+                            cutProgressText = "",
+                            message = "已生成 2 张（${state.douyinTarget.summary}，还没进相册）。确认没问题再点「保存全部到相册」。",
+                        )
+                    }
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                    _uiState.update {
+                        it.copy(
+                            saving = false,
+                            cutProgressText = "",
+                            error = "抖音图文导出失败：${error.message ?: error.javaClass.simpleName}",
+                        )
+                    }
+                }
+            }
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(saving = true, error = null, message = null, cutProgressText = "正在规划切分区域…") }

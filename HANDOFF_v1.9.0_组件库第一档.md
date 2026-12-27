@@ -177,3 +177,27 @@ versionCode 26 / versionName 1.9.0。`./gradlew testDebugUnitTest assembleDebug`
 - `ExportNamingTest`：正序 / 倒序 / 自定义起始号 / 去扩展名。
 - 渲染用例新增 `cut_spec_trim_switch`（S1d，scroll 1750）与 `cut_result_reverse_numbering`（S1e，scroll 2600）。
 - 全量 `./gradlew --no-daemon testDebugUnitTest assembleDebug` 96 个测试全绿，APK 306MB。
+
+## 十二、v1.9.10 抖音图文无缝（versionCode 36）
+
+### 场景
+用户把图超分成 7728×4880 后对半切、发抖音图文，滑到接缝时中间露出一条黑带；另一张（1446×1087）不发黑。原因不是切歪——抖音图文没有拼接概念，两张图各自等比缩放进固定展示框，框比图宽的地方补黑底，只有 9:16 能铺满<operimage>，单图高宽比还必须在 1/3~3 之间<抖音开放平台>。
+两张源图比例不同 → 半图比例 0.792 vs 0.665 → 补黑量不同，所以一张露黑边、一张不露。
+
+### 做法（`DouyinSeamless.kt`）
+- `DouyinTarget`：`RATIO_3_4`（每半 1080×1440，整图 3:2）、`RATIO_9_16`（每半 1080×1920，整图 9:8：2160×1920）。
+- `cropRect(w,h,target)`：整图居中裁到画布比例（宽了裁左右、窄了裁上下，只裁不补，不动构图中心）。
+- `build()`：按裁切区解码（BitmapRegionDecoder + EXIF 朝向映射，与 `MultiSplitEngine` 同一套；失败回退整图解码）→ `createScaledBitmap` 到画布尺寸（2160×1440 / 2160×1920）→ 从正中 `createBitmap` 切两半 → `ImageIo.writePendingBitmap` 两张待保存 PNG。
+- 两张尺寸严格一致，且每半比例正好等于平台展示框，平台没地方补黑。
+- 代价：为了凑比例会裁掉一部分画面，且会缩放到固定输出尺寸，这一路**不走"原像素无损"**，界面上写明了。
+
+### UI（只在「对半切 + 左右切」出现）
+- `HalfSettings` 新增「抖音图文无缝」开关 + `MochiSegmentedControl("每半 3:4 · 1080×1440","每半 9:16 · 1080×1920")` + 裁多少的实时说明（`cropSummary`）。
+- 打开后收掉切线位置滑块 / 精确到像素 / 回到正中间（无缝固定按画布正中切），预览里的切线也跟着画在正中，避免"滑块在 600、实际在中心"的错觉。
+- 预览加裁切遮罩：`CutPreviewSection(keepFraction: RectF?)` 把要裁掉的四边压暗 45%，裁切框描主色 1.6dp，一眼看清会切掉哪里。
+- 计划卡（`CutActionSection(seamlessText: String?)`）在无缝模式下固定显示 2 张、摘要写"两半各自等于平台展示框"。
+
+### 测试
+- `DouyinSeamlessTest`（Robolectric + `@Config(sdk=[34])`，否则 `Rect.height()` 未 mock）：宽图裁左右、竖图裁上下、3:2 刚好不裁、3:4/9:16 半图比例、9:16 画布 2160×1920、裁多少文案。
+- 渲染用例 `cut_douyin_seamless`（S1f，scroll 520），产出 `previews/v1.9.10_抖音图文无缝.png`。
+- 全量 106 个测试全绿，APK 305MB。
