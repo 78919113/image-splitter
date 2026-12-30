@@ -244,10 +244,8 @@ fun CutTab(
         onRedo = viewModel::redoCut,
     )
 
-    CutModeSection(image = image, state = state, viewModel = viewModel, total = total)
-
-    OutputSpecSection(state = state, viewModel = viewModel)
-
+    // 主按钮紧跟预览：原来它在切分设置和输出规格下面，要滚很久才能找到。
+    // 现在预览一滑到底就是「生成 N 块」，设置改完不用再往下找。
     CutActionSection(
         plan = plan,
         mode = state.cutMode,
@@ -268,6 +266,10 @@ fun CutTab(
         },
         onGenerate = viewModel::saveCutResult,
     )
+
+    CutModeSection(image = image, state = state, viewModel = viewModel, total = total)
+
+    OutputSpecSection(state = state, viewModel = viewModel)
 
     if (state.savedParts.isNotEmpty()) {
         ResultSection(

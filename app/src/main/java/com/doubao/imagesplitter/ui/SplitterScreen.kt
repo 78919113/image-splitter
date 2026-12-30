@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,8 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.doubao.imagesplitter.CutMode
+import com.doubao.imagesplitter.CutPlanner
+import com.doubao.imagesplitter.CutSpec
+import com.doubao.imagesplitter.SplitDirection
 import com.doubao.imagesplitter.SplitterViewModel
 import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSurface
 import ui.feice.mochi.basic.Text
@@ -209,7 +216,8 @@ fun SplitterScreen(
                 }
 
                 // 底栏浮在内容上方，留一段空白让最后一组卡片能滚出玻璃栏外。
-                Spacer(modifier = Modifier.height(TAB_BAR_BEHAVIOR.height + 48.dp))
+                // 切图页底栏上方还有一条常驻的「生成 N 块」操作条，再多留 72dp 给它。
+                Spacer(modifier = Modifier.height(TAB_BAR_BEHAVIOR.height + 120.dp))
             }
         }
 
@@ -251,6 +259,73 @@ fun SplitterScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+
+        // 顺手改动：切图页的主按钮常驻在底栏上方，不用滚页面找。
+        // 计划块数跟 CutTab 里同一套算法算，按钮点下去就是 saveCutResult()。
+        if (selectedTab == TAB_CUT) {
+            val image = state.image
+            if (image != null) {
+            val seamlessActive = state.douyinSeamless && state.cutMode == CutMode.HALF &&
+                state.cutDirection == SplitDirection.VERTICAL
+            val planCount = if (seamlessActive) {
+                2
+            } else {
+                val spec = CutSpec(
+                    mode = state.cutMode,
+                    direction = state.cutDirection,
+                    halfPosition = state.halfPosition,
+                    cutLines = state.cutLines,
+                    gridRows = state.gridRows,
+                    gridCols = state.gridCols,
+                    sliceSize = state.sliceSize,
+                    overlap = state.overlap,
+                )
+                runCatching { CutPlanner.planRects(image.width, image.height, spec) }
+                    .getOrDefault(emptyList()).size
+            }
+            MochiSurface(
+                shape = RoundedCornerShape(50),
+                color = MochiTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 16.dp)
+                    .fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = if (planCount > 0) "本次计划切 $planCount 块" else "当前设置切不出有效块",
+                        style = MochiTheme.textStyles.footnote,
+                        color = MochiTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MochiButton(
+                        onClick = viewModel::saveCutResult,
+                        enabled = !state.saving && planCount > 0,
+                    ) {
+                        if (state.saving) {
+                            MochiProgressRing(
+                                progress = null,
+                                color = MochiTheme.colorScheme.onPrimary,
+                                size = 16.dp,
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("正在导出…")
+                        } else {
+                            Text("生成 $planCount 块")
+                        }
+                    }
+                }
+            }
             }
         }
 
