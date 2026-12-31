@@ -174,6 +174,11 @@ fun CutTab(
 ) {
     val image = state.image
 
+    // 次要功能默认收起：主流程只有选图 / 预览 / 切法 / 生成 / 结果，
+    // 输出规格、宫格发布、批量队列、说明都在下面的「更多设置」里。
+    // 放在 early return 之前，每次重组都会调用，remember 顺序才稳定。
+    var showMore by rememberSaveable { mutableStateOf(false) }
+
     if (image == null) {
         PickImageCard(
             loading = state.loadingImage,
@@ -184,15 +189,8 @@ fun CutTab(
         return
     }
 
-    ImageInfoSection(image = image, onPickAnother = onPickImage)
-
-    CutPresetBar(
-        presets = state.presets,
-        onApply = viewModel::applyPreset,
-        onSaveCurrent = viewModel::saveCurrentAsPreset,
-        onDelete = viewModel::deletePreset,
-    )
-
+    // 编辑器布局：画布先行，文件信息收进画布卡里，预设收进切分设置卡里，
+    // 不再是「当前图片 / 切法预设 / 预览与切线」一长串灰色分组标题。
     val direction = state.cutDirection
     val total = if (direction == SplitDirection.VERTICAL) image.width else image.height
     val seamlessActive = state.douyinSeamless && state.cutMode == CutMode.HALF && direction == SplitDirection.VERTICAL
@@ -213,6 +211,7 @@ fun CutTab(
 
     CutPreviewSection(
         image = image,
+        onPickAnother = onPickImage,
         spec = spec,
         activeCut = state.activeCut,
         onDragHalf = { fraction ->
@@ -244,8 +243,19 @@ fun CutTab(
         onRedo = viewModel::redoCut,
     )
 
-    // 主按钮紧跟预览：原来它在切分设置和输出规格下面，要滚很久才能找到。
-    // 现在预览一滑到底就是「生成 N 块」，设置改完不用再往下找。
+    // 切分设置紧跟画布：改切法不用滚到底，预设也收在这张卡里。
+    CutModeSection(
+        image = image,
+        state = state,
+        viewModel = viewModel,
+        total = total,
+        presets = state.presets,
+        onApplyPreset = viewModel::applyPreset,
+        onSavePreset = viewModel::saveCurrentAsPreset,
+        onDeletePreset = viewModel::deletePreset,
+    )
+
+    // 主按钮紧跟设置：常驻生成条本来就一直在，卡片里的按钮是第二条路。
     CutActionSection(
         plan = plan,
         mode = state.cutMode,
@@ -267,10 +277,6 @@ fun CutTab(
         onGenerate = viewModel::saveCutResult,
     )
 
-    CutModeSection(image = image, state = state, viewModel = viewModel, total = total)
-
-    OutputSpecSection(state = state, viewModel = viewModel)
-
     if (state.savedParts.isNotEmpty()) {
         ResultSection(
             parts = state.savedParts,
@@ -280,8 +286,15 @@ fun CutTab(
             onSaveAll = { prefix, start, digits, reverse -> viewModel.saveCutResults(prefix, start, digits, reverse) },
             onSavePart = viewModel::saveCutPart,
         )
+    }
 
-        if (state.cutMode == CutMode.GRID) {
+    // 一个展开区收起所有次要功能：输出规格、宫格发布、批量队列、说明。
+    // 默认合上，主流程只有画布、切法、生成、结果四张卡。
+    MoreSettingsToggle(expanded = showMore, onToggle = { showMore = !showMore })
+    if (showMore) {
+        OutputSpecSection(state = state, viewModel = viewModel)
+
+        if (state.savedParts.isNotEmpty() && state.cutMode == CutMode.GRID) {
             GridPublishSection(
                 parts = state.savedParts,
                 cutSaved = state.cutSaved,
@@ -291,17 +304,29 @@ fun CutTab(
                 onSaveAll = { viewModel.saveCutResults() },
             )
         }
+
+        BatchQueueSection(
+            state = state,
+            viewModel = viewModel,
+            onPickMultiple = onPickMultiple,
+        )
+
+        CutNotesSection()
     }
-
-    BatchQueueSection(
-        state = state,
-        viewModel = viewModel,
-        onPickMultiple = onPickMultiple,
-    )
-
-    CutNotesSection()
 }
 
+
+/** 「更多设置」展开开关：次要功能默认收起，只留一个按钮，不占一整组。 */
+@Composable
+private fun MoreSettingsToggle(expanded: Boolean, onToggle: () -> Unit) {
+    MochiButton(
+        onClick = onToggle,
+        style = MochiButtonStyle.Tonal,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (expanded) "收起更多设置" else "更多设置")
+    }
+}
 
 @Composable
 internal fun ImageInfoSection(image: LoadedImage, onPickAnother: () -> Unit) {
@@ -332,62 +357,50 @@ internal fun ImageInfoSection(image: LoadedImage, onPickAnother: () -> Unit) {
 }
 
 @Composable
-private fun CutPresetBar(
+private fun CutPresetRows(
     presets: List<CutPreset>,
     onApply: (CutPreset) -> Unit,
     onSaveCurrent: () -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    val colors = MochiTheme.colorScheme
-
-    MochiListSection(
-        header = "切法预设",
-        footer = if (presets.isEmpty()) {
-            "调好一套切法后点「存为预设」，下一张图一键套用；位置按比例存，换尺寸的图也不会跑出画面。"
-        } else {
-            "点预设套用，点 × 删除；最多存 12 套。"
-        },
-    ) {
-        Column(
-            modifier = Modifier.cardContentCompact(),
-            verticalArrangement = Arrangement.spacedBy(Ui.GapTight),
+    // 预设不再单独成组：没有预设时只剩一行「还没有预设 + 存为预设」，
+    // 有预设时才出现套用 / 删除两行，都收进切分设置卡里。
+    Column(verticalArrangement = Arrangement.spacedBy(Ui.GapTight)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (presets.isEmpty()) {
-                    MiniLabel(text = "还没有预设", modifier = Modifier.weight(1f))
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(Ui.GapTight),
-                    ) {
-                        presets.forEach { preset ->
-                            MochiChip(
-                                label = preset.label,
-                                selected = false,
-                                onClick = { onApply(preset) },
-                            )
-                        }
-                    }
-                }
-                MochiChip(label = "存为预设", selected = false, onClick = onSaveCurrent)
-            }
-            if (presets.isNotEmpty()) {
+            if (presets.isEmpty()) {
+                MiniLabel(text = "还没有预设", modifier = Modifier.weight(1f))
+            } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(Ui.GapTight),
                 ) {
                     presets.forEach { preset ->
                         MochiChip(
-                            label = "删除 ${preset.label}",
+                            label = preset.label,
                             selected = false,
-                            onClick = { onDelete(preset.label) },
+                            onClick = { onApply(preset) },
                         )
                     }
+                }
+            }
+            MochiChip(label = "存为预设", selected = false, onClick = onSaveCurrent)
+        }
+        if (presets.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Ui.GapTight),
+            ) {
+                presets.forEach { preset ->
+                    MochiChip(
+                        label = "删除 ${preset.label}",
+                        selected = false,
+                        onClick = { onDelete(preset.label) },
+                    )
                 }
             }
         }
@@ -400,12 +413,22 @@ private fun CutModeSection(
     state: SplitterUiState,
     viewModel: SplitterViewModel,
     total: Int,
+    presets: List<CutPreset>,
+    onApplyPreset: (CutPreset) -> Unit,
+    onSavePreset: () -> Unit,
+    onDeletePreset: (String) -> Unit,
 ) {
-    MochiListSection(header = "切分设置") {
+    // 切分设置是一张工具卡，不是设置列表：标题收进卡里，预设行也收在卡底。
+    MochiListCard {
         Column(
             modifier = Modifier.cardContentCompact(),
             verticalArrangement = Arrangement.spacedBy(Ui.GapCompact),
         ) {
+            Text(
+                text = "切分设置",
+                style = MochiTheme.textStyles.headlineSmall,
+                color = MochiTheme.colorScheme.onSurface,
+            )
             MochiSegmentedControl(
                 selectedIndex = state.cutMode.ordinal,
                 onSelect = { index -> viewModel.setCutMode(CutMode.entries[index]) },
@@ -477,6 +500,12 @@ private fun CutModeSection(
                     onGestureEnd = viewModel::endCutGesture,
                 )
             }
+            CutPresetRows(
+                presets = presets,
+                onApply = onApplyPreset,
+                onSaveCurrent = onSavePreset,
+                onDelete = onDeletePreset,
+            )
         }
     }
 }
@@ -886,6 +915,7 @@ private fun FixedSettings(
 @Composable
 private fun CutPreviewSection(
     image: LoadedImage,
+    onPickAnother: () -> Unit,
     spec: CutSpec,
     activeCut: Int,
     keepFraction: RectF? = null,
@@ -916,13 +946,15 @@ private fun CutPreviewSection(
         "预览图仅用于定位；导出的每块都按原图区域解码，原像素、不缩放、不插值。"
     }
 
-    MochiListSection(header = "预览与切线", footer = hint) {
-        MochiSurface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(horizontal = Ui.GapTight, vertical = Ui.GapTight)) {
+    // 编辑器工作区：一张卡就是整个画布，没有灰色分组标题挡在前面。
+    // 文件信息直接贴在画布下方（文件名 + 尺寸 + 换一张），不再单独占一组。
+    MochiSurface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = Ui.GapTight, vertical = Ui.GapTight)) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val aspect = image.width.toFloat() / image.height.toFloat().coerceAtLeast(1f)
-                // 预览是整页的主角：舞台上限从 360dp 放到 420dp，外层留白从 12dp 压到 8dp，图更大、卡更贴。
-                val maxStageHeight = 420.dp
+                // 舞台上限 320dp：竖图在首屏就能整张露出在浮动条之上，切线不用滚下去才看得到；
+                // 横图本来就矮，不受影响。
+                val maxStageHeight = 320.dp
                 val naturalHeight = maxWidth / aspect
                 val stageHeight = if (naturalHeight <= maxStageHeight) naturalHeight else maxStageHeight
                 val stageWidth = stageHeight * aspect
@@ -1177,8 +1209,29 @@ private fun CutPreviewSection(
                     Spacer(modifier = Modifier.weight(1f))
                     AccentValue(text = "$blockCount 块")
             }
+            // 文件条：文件名 + 尺寸 + 换一张，紧贴画布下方，不再单独成组。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Ui.GapTight),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ImageThumb(image = image, size = 36.dp, corner = 10.dp)
+                Spacer(modifier = Modifier.width(Ui.GapTight))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = image.fileName,
+                        style = MochiTheme.textStyles.navTitle,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    ValueText("${image.width} × ${image.height} px")
+                }
+                MochiChip(label = "换一张", selected = false, onClick = onPickAnother)
+            }
+            Hint(text = hint)
         }
-    }
     }
 }
 
@@ -1331,10 +1384,15 @@ private fun planSummary(
 private fun OutputSpecSection(state: SplitterUiState, viewModel: SplitterViewModel) {
     val colors = MochiTheme.colorScheme
 
-    MochiListSection(
-        header = "输出规格",
-        footer = "默认原像素无损 PNG；平台限尺寸/限体积时在这里统一约束，切图与批量队列都按这套规格落地。",
-    ) {
+    // 收在「更多设置」里：没有灰色分组标题，标题收进卡里。
+    MochiListSection {
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = Ui.CardPadH, vertical = Ui.GapTight)) {
+            Text(
+                text = "输出规格",
+                style = MochiTheme.textStyles.headlineSmall,
+                color = colors.onSurface,
+            )
+        }
         MochiListRow(
             title = "限制长边",
             subtitle = if (state.specMaxEdgeEnabled) "超过就等比缩小，保持原图比例" else "关闭时保持原像素，不做任何缩放",
@@ -1488,16 +1546,15 @@ private fun GridPublishSection(
     }
     var picked by remember(parts.size) { mutableStateOf<Int?>(null) }
 
-    MochiListSection(
-        header = "宫格发布向导",
-        footer = if (cutSaved) {
-            "点一张、再点另一张，两张就互换位置；分享时按格子从左到右、从上到下的顺序排。"
-        } else {
-            "先保存到相册，再按这个顺序一次性分享出去。"
-        },
-    ) {
+    // 收在「更多设置」里：没有灰色分组标题，标题和说明都收进卡里。
+    MochiListSection {
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = Ui.CardPadH, vertical = Ui.CardPadV)) {
             Column(verticalArrangement = Arrangement.spacedBy(Ui.GapTight)) {
+                Text(
+                    text = "宫格发布向导",
+                    style = MochiTheme.textStyles.headlineSmall,
+                    color = colors.onSurface,
+                )
                 for (r in 0 until rows) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1576,6 +1633,13 @@ private fun GridPublishSection(
                         }
                     }
                 }
+                Hint(
+                    text = if (cutSaved) {
+                        "点一张、再点另一张，两张就互换位置；分享时按格子从左到右、从上到下的顺序排。"
+                    } else {
+                        "先保存到相册，再按这个顺序一次性分享出去。"
+                    },
+                )
             }
         }
 
@@ -1613,28 +1677,33 @@ private fun BatchQueueSection(
     val pending = state.batchItems.count { it.status == BatchStatus.PENDING || it.status == BatchStatus.FAILED }
     val doneParts = state.batchItems.filter { it.status == BatchStatus.DONE }.sumOf { it.parts.size }
 
-    MochiListSection(
-        header = "批量队列",
-        footer = "队列里每张图都按当前切法 + 输出规格处理；成果先留在应用内，点「保存全部到相册」才写进 相册/Pictures/图片分割。单次最多 30 张。",
-    ) {
+    // 收在「更多设置」里：没有灰色分组标题，标题收进卡里。
+    MochiListSection {
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = Ui.CardPadH, vertical = Ui.GapTight)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MochiButton(
-                    onClick = onPickMultiple,
-                    style = MochiButtonStyle.Tonal,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    MochiLucideIcon(name = "image-plus", size = 18.dp, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("添加图片")
-                }
-                if (state.batchItems.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(Ui.GapTight)) {
+                Text(
+                    text = "批量队列",
+                    style = MochiTheme.textStyles.headlineSmall,
+                    color = colors.onSurface,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MochiButton(
-                        onClick = viewModel::clearBatchQueue,
+                        onClick = onPickMultiple,
                         style = MochiButtonStyle.Tonal,
-                        enabled = !state.batchRunning,
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Text("清空")
+                        MochiLucideIcon(name = "image-plus", size = 18.dp, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("添加图片")
+                    }
+                    if (state.batchItems.isNotEmpty()) {
+                        MochiButton(
+                            onClick = viewModel::clearBatchQueue,
+                            style = MochiButtonStyle.Tonal,
+                            enabled = !state.batchRunning,
+                        ) {
+                            Text("清空")
+                        }
                     }
                 }
             }
@@ -1728,6 +1797,7 @@ private fun BatchQueueSection(
                         color = colors.onSurfaceVariant,
                     )
                 }
+                Hint(text = "队列里每张图都按当前切法 + 输出规格处理；成果先留在应用内，点「保存全部到相册」才写进 相册/Pictures/图片分割。单次最多 30 张。")
             }
         }
     }
@@ -1754,18 +1824,17 @@ private fun ResultSection(
     var zipping by remember { mutableStateOf(false) }
     val shownBase = prefix.ifBlank { fallbackBase }
 
-    MochiListSection(
-        header = "切分结果",
-        footer = if (cutSaved) {
-            "已写进 相册/Pictures/图片分割；点缩略图可全屏看细节，双指 / 双击继续放大，下拉缩回。"
-        } else {
-            "成果先留在应用内，满意再保存；点缩略图能全屏逐块检查。"
-        },
-    ) {
+    // 结果是主流程的一部分：没有灰色分组标题，标题和说明都收进卡里。
+    MochiListSection {
         Column(
             modifier = Modifier.cardContentCompact(),
             verticalArrangement = Arrangement.spacedBy(Ui.GapCompact),
         ) {
+            Text(
+                text = "切分结果",
+                style = MochiTheme.textStyles.headlineSmall,
+                color = colors.onSurface,
+            )
             if (!cutSaved) {
                 // 命名规则：落盘前定好，导出的一批就是「前缀_01、前缀_02…」整整齐齐
                 Column(verticalArrangement = Arrangement.spacedBy(Ui.GapTight)) {
@@ -1886,6 +1955,13 @@ private fun ResultSection(
                     }
                 }
             }
+            Hint(
+                text = if (cutSaved) {
+                    "已写进 相册/Pictures/图片分割；点缩略图可全屏看细节，双指 / 双击继续放大，下拉缩回。"
+                } else {
+                    "成果先留在应用内，满意再保存；点缩略图能全屏逐块检查。"
+                },
+            )
         }
     }
 
@@ -1964,7 +2040,8 @@ private fun PartResultTile(
 
 @Composable
 private fun CutNotesSection() {
-    MochiListSection(header = "切图怎么保证无损") {
+    // 收在「更多设置」最底下：没有灰色分组标题，只留两行说明。
+    MochiListSection {
         MochiListRow(
             title = "原像素区域解码",
             subtitle = "每块用 BitmapRegionDecoder 只解需要的区域；宽高严格等于目标像素，不丢边、不重叠。",
