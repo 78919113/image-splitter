@@ -268,9 +268,10 @@ fun SplitterScreen(
 
                 // 底栏浮在内容上方，留一段空白让最后一组卡片能滚出玻璃栏外。
                 // 切图页底栏上方还有一条常驻的「生成 N 块」操作条（高约 64dp：按钮 48dp + 上下各 8dp 内边距，
-                // 与底栏间隔 12dp），底栏 62dp + 间隔 12dp + 操作条 64dp = 138dp；留 174dp，余量 36dp，
+                // 与底栏间隔 24dp——之前只留 12dp，操作条贴着底栏，看着像坐到 dock 上了），
+                // 底栏 62dp + 间隔 24dp + 操作条 64dp = 150dp；留 194dp，余量 44dp，
                 // 生成按钮和结果缩略图永远不会被底栏盖住，也不多留一截死空白。
-                Spacer(modifier = Modifier.height(TAB_BAR_BEHAVIOR.height + 112.dp))
+                Spacer(modifier = Modifier.height(TAB_BAR_BEHAVIOR.height + 132.dp))
             }
         }
 
@@ -294,7 +295,7 @@ fun SplitterScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = Ui.CardPadH)
-                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 12.dp),
+                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 24.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = Ui.CardPadH, vertical = Ui.GapTight),
@@ -348,7 +349,7 @@ fun SplitterScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = Ui.CardPadH)
-                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 12.dp)
+                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 24.dp)
                     .fillMaxWidth(),
             ) {
                 Row(

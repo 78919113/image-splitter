@@ -3,13 +3,13 @@ package com.doubao.imagesplitter.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.draw.alpha
 import ui.feice.mochi.basic.MochiSwitchColors
 import ui.feice.mochi.basic.MochiSwitchDefaults
 import androidx.compose.ui.Alignment
@@ -127,9 +127,14 @@ fun AccentValue(text: String, modifier: Modifier = Modifier) {
  * 玻璃药丸：所有手写小按钮（撤销 / 重做 / 块数）共用这一款。
  * 不传 color：MochiSurface 用主题默认面（和首页大卡、选图卡同一写法），
  * 主题开着液态玻璃时就是主题的玻璃材质；一旦自己写死 surfaceContainerHighest/High，
- * 玻璃就被纯色盖掉，禁用态和启用态还会变成两个颜色——截图里撤销/重做看着不像一对，
- * 根因就是这个。禁用时只整体降透明度，不换背景、不换尺寸，两个药丸永远同一副样子。
- * 固定 36dp 高、横向 14dp 内边距，图标和文字都走同一个 Row，避免三个药丸三种尺寸。
+ * 玻璃就被纯色盖掉，禁用态和启用态还会变成两个颜色。
+ * 紧凑版：高 30dp、横向内边距 10dp、图标与文字间距 4dp——36dp 高时 2 个字的药丸
+ * 里大半是空白，看着发空。关键一点：里面的 Row 必须 fillMaxHeight()，因为 MochiSurface
+ * 不会自己把内容垂直居中（全项目里凡是居中的内容都是外面再包一层
+ * Box(contentAlignment = Center)），Row 只按内容高度排时会被顶到药丸上沿，
+ * 文字就显得偏上、下面留一大截白。禁用时这里不再整体降透明度——整颗药丸
+ * 降到 0.45 后在浅灰页上几乎看不见（截图里撤销那颗就是这么没的）；只由调用方
+ * 把图标和文字颜色变淡，药丸本身永远看得见、尺寸也永远不变。
  */
 @Composable
 fun GlassPill(
@@ -142,14 +147,12 @@ fun GlassPill(
         onClick = onClick,
         shape = RoundedCornerShape(50),
         enabled = enabled,
-        modifier = modifier
-            .height(36.dp)
-            .alpha(if (enabled) 1f else 0.45f),
+        modifier = modifier.height(30.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.fillMaxHeight().padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             content = content,
         )
     }

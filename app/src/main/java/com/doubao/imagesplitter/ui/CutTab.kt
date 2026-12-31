@@ -1274,20 +1274,21 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCutGrip(
 @Composable
 private fun HistoryChip(name: String, label: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = MochiTheme.colorScheme
-    // 撤销 / 重做是同一款玻璃药丸（GlassPill）：固定 36dp 高、同一内边距、同一形状，
-    // 不传 color 让主题玻璃材质生效。旧写法按启用/禁用换了两种纯色背景
-    // （surfaceContainerHighest / surfaceContainerHigh），禁用那个在浅灰页上几乎看不见，
-    // 启用那个像一块灰色药丸，两个根本不像一对；现在禁用只整体降透明度，样子完全一样。
+    // 撤销 / 重做是同一款玻璃药丸（GlassPill）：固定 30dp 高、同一内边距、同一形状，
+    // 不传 color 让主题玻璃材质生效。禁用时 GlassPill 本身不再整体降透明度
+    // （整颗降到 0.45 后在浅灰页上几乎看不见，截图里撤销那颗就是这么没的），
+    // 只把图标和文字颜色变淡，药丸永远看得见、尺寸也永远不变。
     GlassPill(enabled = enabled, onClick = onClick) {
         MochiLucideIcon(
             name = name,
-            size = 16.dp,
-            tint = colors.primary,
+            size = 14.dp,
+            tint = if (enabled) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.55f),
         )
         Text(
             text = label,
             style = MochiTheme.textStyles.subhead,
-            color = colors.onSurface,
+            color = if (enabled) colors.onSurface else colors.onSurfaceVariant.copy(alpha = 0.55f),
+            maxLines = 1,
         )
     }
 }
