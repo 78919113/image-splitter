@@ -53,11 +53,11 @@ import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.navigation.MochiLargeTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
-private const val TAB_CUT = 0
-private const val TAB_SUPER_RES = 1
-private const val TAB_CUTOUT = 2
-private const val TAB_STITCH = 3
-private const val TAB_INSPECT = 4
+internal const val TAB_CUT = 0
+internal const val TAB_SUPER_RES = 1
+internal const val TAB_CUTOUT = 2
+internal const val TAB_STITCH = 3
+internal const val TAB_INSPECT = 4
 
 private val TAB_HEADLINES = persistentListOf("图片分割", "AI 超分", "AI 抠图", "拼接与格式", "取色与信息")
 private val TAB_SUBTITLES = persistentListOf(
@@ -132,13 +132,17 @@ fun SplitterScreen(
     val toastState = rememberMochiToastState()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(TAB_CUT) }
+    // 首页大卡片：首次进应用先看首页，点卡才进功能页；切到功能页后 showHome=false。
+    var showHome by rememberSaveable { mutableStateOf(true) }
     var showThemeSettings by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
 
     val requestedTab by viewModel.requestedTab.collectAsState()
     LaunchedEffect(requestedTab) {
         requestedTab?.let { tab ->
+            // 分享进来的图要直达功能页，不能停在首页。
             if (tab in 0..4) selectedTab = tab
+            showHome = false
             viewModel.consumeRequestedTab()
         }
     }
@@ -173,54 +177,93 @@ fun SplitterScreen(
         return
     }
 
+    // 功能页里按系统返回键回首页（BackHandler 已在同文件给主题设置页用过）。
+    if (!showHome) {
+        BackHandler(onBack = { showHome = true })
+    }
+
     // 液态玻璃需要背景来源：页面内容作为底栏的取景源，没有来源时底栏只会画成纯色。
     val backdrop = rememberMochiBackdrop(MochiTheme.colorScheme.background)
-    val scrollState = remember(selectedTab) { ScrollState(0) }
+    // 首页和功能页各用各的滚动位置，来回切不会互相带走滚动条。
+    val scrollState = remember(selectedTab, showHome) { ScrollState(0) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalMochiBackdrop provides backdrop) {
             MochiLargeTitleScaffold(
-                title = TAB_HEADLINES[selectedTab],
-                subtitle = TAB_SUBTITLES[selectedTab],
+                title = if (showHome) "图片工具箱" else TAB_HEADLINES[selectedTab],
+                subtitle = if (showHome) "本地离线修图 · 点一张卡开始" else TAB_SUBTITLES[selectedTab],
                 scrollState = scrollState,
-                actions = {
-                    HeaderActionGroup {
-                        HeaderGroupItem(
-                            onClick = { showThemeSettings = true },
-                            name = "palette",
-                            description = "主题设置",
-                        )
-                        HeaderGroupItem(
-                            onClick = { showAbout = true },
-                            name = "info",
-                            description = "关于",
+                // 回首页的路：左上角返回箭头，和关于页/主题设置页同一个插槽同一写法。
+                navigationIcon = if (showHome) null else {
+                    {
+                        HeaderIconButton(
+                            onClick = { showHome = true },
+                            name = "chevron-left",
+                            description = "返回首页",
                         )
                     }
-                    HeaderIconButton(
-                        onClick = onPickImage,
-                        name = "image-plus",
-                        description = "选择图片",
-                        primary = true,
-                    )
+                },
+                actions = {
+                    if (showHome) {
+                        // 首页不放「选择图片」：点了选图也看不到图，只会让人困惑；只留主题和关于。
+                        HeaderActionGroup {
+                            HeaderGroupItem(
+                                onClick = { showThemeSettings = true },
+                                name = "palette",
+                                description = "主题设置",
+                            )
+                            HeaderGroupItem(
+                                onClick = { showAbout = true },
+                                name = "info",
+                                description = "关于",
+                            )
+                        }
+                    } else {
+                        HeaderActionGroup {
+                            HeaderGroupItem(
+                                onClick = { showThemeSettings = true },
+                                name = "palette",
+                                description = "主题设置",
+                            )
+                            HeaderGroupItem(
+                                onClick = { showAbout = true },
+                                name = "info",
+                                description = "关于",
+                            )
+                        }
+                        HeaderIconButton(
+                            onClick = onPickImage,
+                            name = "image-plus",
+                            description = "选择图片",
+                            primary = true,
+                        )
+                    }
                 },
                 modifier = Modifier.mochiBackdropSource(backdrop),
             ) {
-                when (selectedTab) {
-                    TAB_CUT -> CutTab(
-                        state = state,
-                        viewModel = viewModel,
-                        onPickImage = onPickImage,
-                        onPickMultiple = onPickBatch,
-                    )
-                    TAB_SUPER_RES -> SuperResTab(state = state, viewModel = viewModel, onPickImage = onPickImage)
-                    TAB_CUTOUT -> CutoutTab(state = state, viewModel = viewModel, onPickImage = onPickImage)
-                    TAB_STITCH -> StitchFormatTab(
-                        state = state,
-                        viewModel = viewModel,
-                        onPickImage = onPickImage,
-                        onPickMultiple = onPickMultiple,
-                    )
-                    else -> InspectTab(state = state, viewModel = viewModel, onPickImage = onPickImage)
+                if (showHome) {
+                    HomeTab(onSelectTab = { tab ->
+                        selectedTab = tab
+                        showHome = false
+                    })
+                } else {
+                    when (selectedTab) {
+                        TAB_CUT -> CutTab(
+                            state = state,
+                            viewModel = viewModel,
+                            onPickImage = onPickImage,
+                            onPickMultiple = onPickBatch,
+                        )
+                        TAB_SUPER_RES -> SuperResTab(state = state, viewModel = viewModel, onPickImage = onPickImage)
+                        TAB_CUTOUT -> CutoutTab(state = state, viewModel = viewModel, onPickImage = onPickImage)
+                        TAB_STITCH -> StitchFormatTab(
+                            state = state,
+                            viewModel = viewModel,
+                            onPickImage = onPickImage,
+                            onPickMultiple = onPickMultiple,
+                        )
+                        else -> InspectTab(state = state, viewModel = viewModel, onPickImage = onPickImage)
+                    }
                 }
 
                 // 底栏浮在内容上方，留一段空白让最后一组卡片能滚出玻璃栏外。
@@ -240,9 +283,12 @@ fun SplitterScreen(
             state.convertRunning -> Triple(TAB_STITCH, "转换进行中", state.convertProgressText)
             else -> null
         }
-        runningTask?.takeIf { it.first != selectedTab }?.let { (tab, label, text) ->
+        runningTask?.takeIf { it.first != selectedTab || showHome }?.let { (tab, label, text) ->
             MochiSurface(
-                onClick = { selectedTab = tab },
+                onClick = {
+                    selectedTab = tab
+                    showHome = false
+                },
                 shape = FLOATING_BAR_SHAPE,
                 color = MochiTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
@@ -273,8 +319,9 @@ fun SplitterScreen(
         }
 
         // 顺手改动：切图页的主按钮常驻在底栏上方，不用滚页面找。
+        // 首页上不显示这条（selectedTab 默认就是 TAB_CUT，不加 showHome 判断它会飘在首页上）。
         // 计划块数跟 CutTab 里同一套算法算，按钮点下去就是 saveCutResult()。
-        if (selectedTab == TAB_CUT) {
+        if (!showHome && selectedTab == TAB_CUT) {
             val image = state.image
             if (image != null) {
             val seamlessActive = state.douyinSeamless && state.cutMode == CutMode.HALF &&
@@ -341,7 +388,10 @@ fun SplitterScreen(
 
         MochiTabBar(
             selectedIndex = selectedTab,
-            onSelect = { index -> selectedTab = index },
+            onSelect = { index ->
+                selectedTab = index
+                showHome = false
+            },
             items = TAB_ITEMS,
             behavior = TAB_BAR_BEHAVIOR,
             backdrop = backdrop,
