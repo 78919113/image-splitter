@@ -1207,7 +1207,14 @@ private fun CutPreviewSection(
                     HistoryChip(name = "undo", label = "撤销", enabled = canUndo, onClick = onUndo)
                     HistoryChip(name = "redo", label = "重做", enabled = canRedo, onClick = onRedo)
                     Spacer(modifier = Modifier.weight(1f))
-                    AccentValue(text = "$blockCount 块")
+                    GlassPill {
+                        Text(
+                            text = "$blockCount 块",
+                            style = MochiTheme.textStyles.subhead,
+                            color = colors.primary,
+                            maxLines = 1,
+                        )
+                    }
             }
             // 文件条：文件名 + 尺寸 + 换一张，紧贴画布下方，不再单独成组。
             Row(
@@ -1267,28 +1274,21 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCutGrip(
 @Composable
 private fun HistoryChip(name: String, label: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = MochiTheme.colorScheme
-    MochiSurface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = if (enabled) colors.surfaceContainerHighest else colors.surfaceContainerHigh,
-        enabled = enabled,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            MochiLucideIcon(
-                name = name,
-                size = 15.dp,
-                tint = if (enabled) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.55f),
-            )
-            Text(
-                text = label,
-                style = MochiTheme.textStyles.footnote,
-                color = if (enabled) colors.onSurface else colors.onSurfaceVariant.copy(alpha = 0.55f),
-            )
-        }
+    // 撤销 / 重做是同一款玻璃药丸（GlassPill）：固定 36dp 高、同一内边距、同一形状，
+    // 不传 color 让主题玻璃材质生效。旧写法按启用/禁用换了两种纯色背景
+    // （surfaceContainerHighest / surfaceContainerHigh），禁用那个在浅灰页上几乎看不见，
+    // 启用那个像一块灰色药丸，两个根本不像一对；现在禁用只整体降透明度，样子完全一样。
+    GlassPill(enabled = enabled, onClick = onClick) {
+        MochiLucideIcon(
+            name = name,
+            size = 16.dp,
+            tint = colors.primary,
+        )
+        Text(
+            text = label,
+            style = MochiTheme.textStyles.subhead,
+            color = colors.onSurface,
+        )
     }
 }
 

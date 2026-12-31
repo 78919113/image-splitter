@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.alpha
 import ui.feice.mochi.basic.MochiSwitchColors
 import ui.feice.mochi.basic.MochiSwitchDefaults
 import androidx.compose.ui.Alignment
@@ -117,6 +119,38 @@ fun AccentValue(text: String, modifier: Modifier = Modifier) {
             color = colors.onPrimaryContainer,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/**
+ * 玻璃药丸：所有手写小按钮（撤销 / 重做 / 块数）共用这一款。
+ * 不传 color：MochiSurface 用主题默认面（和首页大卡、选图卡同一写法），
+ * 主题开着液态玻璃时就是主题的玻璃材质；一旦自己写死 surfaceContainerHighest/High，
+ * 玻璃就被纯色盖掉，禁用态和启用态还会变成两个颜色——截图里撤销/重做看着不像一对，
+ * 根因就是这个。禁用时只整体降透明度，不换背景、不换尺寸，两个药丸永远同一副样子。
+ * 固定 36dp 高、横向 14dp 内边距，图标和文字都走同一个 Row，避免三个药丸三种尺寸。
+ */
+@Composable
+fun GlassPill(
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    MochiSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        enabled = enabled,
+        modifier = modifier
+            .height(36.dp)
+            .alpha(if (enabled) 1f else 0.45f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            content = content,
         )
     }
 }
