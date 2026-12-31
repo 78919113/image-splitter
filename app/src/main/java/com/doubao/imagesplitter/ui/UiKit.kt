@@ -25,11 +25,14 @@ import ui.feice.mochi.theme.MochiTheme
 /**
  * 全局视觉标尺。所有页签只从这里取值，避免每张卡各写一个 12dp / 16dp / 18dp 而看起来「没打磨」。
  * 节奏：卡片内 18/16，卡片之间交给 MochiLargeTitleScaffold 的 SectionSpacing，行内元素 14，小组件 8。
+ * 切图页收紧版：卡片内竖向 18/12、组内行距 10，只在切图页用，别动 CardPadV / Gap（其它页签还在用）。
  */
 object Ui {
     val CardPadH = 18.dp
     val CardPadV = 16.dp
+    val CardPadVCompact = 12.dp
     val Gap = 14.dp
+    val GapCompact = 10.dp
     val GapTight = 8.dp
     val RadiusCard = 20.dp
     val RadiusBlock = 14.dp
@@ -43,6 +46,11 @@ object Ui {
 fun Modifier.cardContent(): Modifier = this
     .fillMaxWidth()
     .padding(horizontal = Ui.CardPadH, vertical = Ui.CardPadV)
+
+/** 收紧版卡片内边距：横向不变，只把竖向 16dp 压到 12dp，切图页专用。 */
+fun Modifier.cardContentCompact(): Modifier = this
+    .fillMaxWidth()
+    .padding(horizontal = Ui.CardPadH, vertical = Ui.CardPadVCompact)
 
 /** 参数行：左边标签用正文色，右边数值用次要色等宽数字，中间自动撑开。 */
 @Composable

@@ -309,12 +309,12 @@ internal fun ImageInfoSection(image: LoadedImage, onPickAnother: () -> Unit) {
 
     MochiListSection(header = "当前图片") {
         Column(
-            modifier = Modifier.cardContent(),
+            modifier = Modifier.cardContentCompact(),
             verticalArrangement = Arrangement.spacedBy(Ui.GapTight),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ImageThumb(image = image)
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(Ui.GapTight))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = image.fileName,
@@ -349,7 +349,7 @@ private fun CutPresetBar(
         },
     ) {
         Column(
-            modifier = Modifier.cardContent(),
+            modifier = Modifier.cardContentCompact(),
             verticalArrangement = Arrangement.spacedBy(Ui.GapTight),
         ) {
             Row(
@@ -403,8 +403,8 @@ private fun CutModeSection(
 ) {
     MochiListSection(header = "切分设置") {
         Column(
-            modifier = Modifier.cardContent(),
-            verticalArrangement = Arrangement.spacedBy(Ui.Gap),
+            modifier = Modifier.cardContentCompact(),
+            verticalArrangement = Arrangement.spacedBy(Ui.GapCompact),
         ) {
             MochiSegmentedControl(
                 selectedIndex = state.cutMode.ordinal,
@@ -573,7 +573,7 @@ private fun HalfSettings(
 ) {
     val colors = MochiTheme.colorScheme
 
-    Column(verticalArrangement = Arrangement.spacedBy(Ui.Gap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Ui.GapCompact)) {
         DirectionControl(direction = direction, onChange = onChangeDirection)
         if (!seamless) {
             CutPositionSlider(
@@ -680,7 +680,7 @@ private fun MultiSettings(
     val colors = MochiTheme.colorScheme
     val activeLine = lines.getOrNull(activeCut)
 
-    Column(verticalArrangement = Arrangement.spacedBy(Ui.Gap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Ui.GapCompact)) {
         DirectionControl(direction = direction, onChange = onChangeDirection)
 
         if (lines.isNotEmpty()) {
@@ -770,7 +770,7 @@ private fun GridSettings(
 ) {
     val colors = MochiTheme.colorScheme
 
-    Column(verticalArrangement = Arrangement.spacedBy(Ui.Gap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Ui.GapCompact)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "行数",
@@ -823,7 +823,7 @@ private fun FixedSettings(
     val maxOverlap = (sliceSize / 2).coerceAtLeast(0)
     val sizeRange = 64..maxOf(64, total)
 
-    Column(verticalArrangement = Arrangement.spacedBy(Ui.Gap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Ui.GapCompact)) {
         DirectionControl(direction = direction, onChange = onChangeDirection)
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -918,10 +918,11 @@ private fun CutPreviewSection(
 
     MochiListSection(header = "预览与切线", footer = hint) {
         MochiSurface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = Ui.GapTight, vertical = Ui.GapTight)) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val aspect = image.width.toFloat() / image.height.toFloat().coerceAtLeast(1f)
-                val maxStageHeight = 360.dp
+                // 预览是整页的主角：舞台上限从 360dp 放到 420dp，外层留白从 12dp 压到 8dp，图更大、卡更贴。
+                val maxStageHeight = 420.dp
                 val naturalHeight = maxWidth / aspect
                 val stageHeight = if (naturalHeight <= maxStageHeight) naturalHeight else maxStageHeight
                 val stageWidth = stageHeight * aspect
@@ -932,7 +933,7 @@ private fun CutPreviewSection(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(stageHeight + 24.dp)
+                        .height(stageHeight + Ui.Gap)
                         .clip(RoundedCornerShape(Ui.StageRadius))
                         .background(
                             Brush.verticalGradient(
@@ -1167,7 +1168,7 @@ private fun CutPreviewSection(
             Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp),
+                        .padding(top = Ui.GapTight),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Ui.GapTight),
                 ) {
@@ -1258,7 +1259,7 @@ private fun CutActionSection(
 
     MochiListCard {
         Column(
-            modifier = Modifier.cardContent(),
+            modifier = Modifier.cardContentCompact(),
             verticalArrangement = Arrangement.spacedBy(Ui.GapTight),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1397,7 +1398,7 @@ private fun OutputSpecSection(state: SplitterUiState, viewModel: SplitterViewMod
             }
         }
 
-        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = Ui.CardPadH, vertical = Ui.GapTight)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("输出格式", style = MochiTheme.textStyles.footnote, color = colors.onSurfaceVariant)
                 MochiSegmentedControl(
@@ -1616,7 +1617,7 @@ private fun BatchQueueSection(
         header = "批量队列",
         footer = "队列里每张图都按当前切法 + 输出规格处理；成果先留在应用内，点「保存全部到相册」才写进 相册/Pictures/图片分割。单次最多 30 张。",
     ) {
-        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = Ui.CardPadH, vertical = Ui.GapTight)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MochiButton(
                     onClick = onPickMultiple,
@@ -1762,8 +1763,8 @@ private fun ResultSection(
         },
     ) {
         Column(
-            modifier = Modifier.cardContent(),
-            verticalArrangement = Arrangement.spacedBy(Ui.Gap),
+            modifier = Modifier.cardContentCompact(),
+            verticalArrangement = Arrangement.spacedBy(Ui.GapCompact),
         ) {
             if (!cutSaved) {
                 // 命名规则：落盘前定好，导出的一批就是「前缀_01、前缀_02…」整整齐齐

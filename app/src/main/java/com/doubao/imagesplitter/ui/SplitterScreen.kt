@@ -75,6 +75,14 @@ private val TAB_SUBTITLES = persistentListOf(
  */
 private val TAB_BAR_BEHAVIOR = MochiTabBarDefaults.behavior(height = 62.dp, itemWidth = 68.dp)
 
+/**
+ * 两条浮在内容上方的操作条（后台任务浮标、切图常驻生成条）共用同一个胶囊形状，
+ * 和液态玻璃底栏同一圆角家族；改一处，两条一起变，不会再各写一个 50。
+ * 注意：玻璃质感本身来自 MochiTabBar 的 backdrop 参数，库里没有现成的玻璃 MochiSurface，
+ * 这两条仍用 surfaceContainerHigh 纯色，只在形状、边距、内边距上和底栏对齐。
+ */
+private val FLOATING_BAR_SHAPE = RoundedCornerShape(50)
+
 /** 液态玻璃底栏的 5 个页签，图标名都来自 mochi-icons 的 lucide 索引。 */
 private val TAB_ITEMS = persistentListOf(
     MochiTabItem(
@@ -216,8 +224,10 @@ fun SplitterScreen(
                 }
 
                 // 底栏浮在内容上方，留一段空白让最后一组卡片能滚出玻璃栏外。
-                // 切图页底栏上方还有一条常驻的「生成 N 块」操作条，再多留 72dp 给它。
-                Spacer(modifier = Modifier.height(TAB_BAR_BEHAVIOR.height + 120.dp))
+                // 切图页底栏上方还有一条常驻的「生成 N 块」操作条（高约 64dp：按钮 48dp + 上下各 8dp 内边距，
+                // 与底栏间隔 12dp），底栏 62dp + 间隔 12dp + 操作条 64dp = 138dp；留 158dp，余量 20dp，
+                // 生成按钮永远不会被底栏盖住，也不多留一截死空白。
+                Spacer(modifier = Modifier.height(TAB_BAR_BEHAVIOR.height + 96.dp))
             }
         }
 
@@ -233,15 +243,15 @@ fun SplitterScreen(
         runningTask?.takeIf { it.first != selectedTab }?.let { (tab, label, text) ->
             MochiSurface(
                 onClick = { selectedTab = tab },
-                shape = RoundedCornerShape(50),
+                shape = FLOATING_BAR_SHAPE,
                 color = MochiTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 20.dp),
+                    .padding(horizontal = Ui.CardPadH)
+                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 12.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = Ui.CardPadH, vertical = Ui.GapTight),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -286,16 +296,16 @@ fun SplitterScreen(
                     .getOrDefault(emptyList()).size
             }
             MochiSurface(
-                shape = RoundedCornerShape(50),
+                shape = FLOATING_BAR_SHAPE,
                 color = MochiTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 16.dp)
+                    .padding(horizontal = Ui.CardPadH)
+                    .padding(bottom = TAB_BAR_BEHAVIOR.height + 12.dp)
                     .fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = Ui.CardPadH, vertical = Ui.GapTight),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
